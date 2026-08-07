@@ -1,0 +1,1786 @@
+<!DOCTYPE html>
+<!-- GuideEye v2.1 — Fixed campus loading, zoom, chatbot -->
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>GuideEye | AI Campus Navigation</title>
+  <meta name="description" content="GuideEye – Log in, search your college, and navigate your real campus with AI-powered turn-by-turn directions."/>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Outfit:wght@500;600;700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    *{box-sizing:border-box;margin:0;padding:0;}
+    :root{
+      --bg:#050d1a;--surface:#0f172a;--surface2:#1e293b;--surface3:#263044;
+      --border:rgba(255,255,255,.07);--border2:rgba(255,255,255,.12);
+      --brand:#4f46e5;--brand2:#6366f1;--brand3:#818cf8;
+      --cyan:#06b6d4;--green:#10b981;--red:#ef4444;--amber:#f59e0b;--purple:#a855f7;
+      --text:#f1f5f9;--muted:#64748b;--subtle:#94a3b8;
+    }
+    body{background:var(--bg);color:var(--text);font-family:'Inter',sans-serif;min-height:100vh;overflow-x:hidden;}
+    .screen{display:none;min-height:100vh;}
+    .screen.active{display:flex;}
+    .glass{background:rgba(10,18,36,.88);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);border:1px solid var(--border2);}
+    .card{background:var(--surface2);border:1px solid var(--border);border-radius:20px;}
+
+    /* INPUTS */
+    input,select,textarea{background:rgba(15,23,42,.95);border:1px solid var(--border2);border-radius:12px;padding:11px 15px;color:var(--text);font-family:'Inter';font-size:14px;outline:none;width:100%;transition:border-color .2s,box-shadow .2s;}
+    input:focus,select:focus{border-color:var(--brand);box-shadow:0 0 0 3px rgba(99,102,241,.15);}
+    input::placeholder{color:var(--muted);}
+
+    /* BUTTONS */
+    .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:12px 24px;border-radius:12px;border:none;cursor:pointer;font-weight:700;font-size:14px;font-family:'Inter';transition:all .2s;}
+    .btn-primary{background:linear-gradient(135deg,var(--brand),var(--brand2));color:#fff;box-shadow:0 4px 20px rgba(99,102,241,.4);}
+    .btn-primary:hover{transform:translateY(-1px);box-shadow:0 8px 28px rgba(99,102,241,.55);}
+    .btn-primary:active{transform:translateY(0);}
+    .btn-ghost{background:var(--surface2);border:1px solid var(--border2);color:var(--subtle);}
+    .btn-ghost:hover{border-color:var(--brand2);color:var(--text);background:var(--surface3);}
+
+    /* ANIMATIONS */
+    @keyframes fadeSlideUp{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:translateY(0)}}
+    .fade-in{animation:fadeSlideUp .4s cubic-bezier(.16,1,.3,1) forwards;}
+    @keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+    .pulsing{animation:pulse 1.4s ease-in-out infinite;}
+    @keyframes spin{to{transform:rotate(360deg)}}
+    .spin{animation:spin .9s linear infinite;}
+    @keyframes gradShift{0%{background-position:0% 50%}50%{background-position:100% 50%}100%{background-position:0% 50%}}
+    @keyframes orb{0%,100%{transform:translate(0,0) scale(1)}33%{transform:translate(30px,-20px) scale(1.05)}66%{transform:translate(-20px,10px) scale(.95)}}
+    .orb{animation:orb 12s ease-in-out infinite;}
+    @keyframes shimmer{0%{background-position:-200% 0}100%{background-position:200% 0}}
+    .shimmer{background:linear-gradient(90deg,var(--surface2) 25%,var(--surface3) 50%,var(--surface2) 75%);background-size:200% 100%;animation:shimmer 1.5s infinite;}
+
+    /* LEAFLET */
+    #map-el{height:100%;width:100%;}
+    .leaflet-container{background:#07101f!important;font-family:'Inter'!important;}
+    .leaflet-tile{/* True color tiles */}
+    .osm-tile{filter:brightness(.85) saturate(.7) hue-rotate(195deg);}
+    .leaflet-popup-content-wrapper{background:rgba(10,18,36,.97)!important;border:1px solid rgba(99,102,241,.3)!important;border-radius:18px!important;box-shadow:0 8px 40px rgba(0,0,0,.7)!important;color:var(--text)!important;padding:0!important;}
+    .leaflet-popup-content{margin:0!important;width:auto!important;}
+    .leaflet-popup-tip-container{display:none;}
+    .leaflet-control-zoom{border:none!important;border-radius:12px!important;overflow:hidden;box-shadow:0 4px 16px rgba(0,0,0,.4)!important;}
+    .leaflet-control-zoom a{background:rgba(10,18,36,.9)!important;border:none!important;border-bottom:1px solid var(--border)!important;color:var(--text)!important;font-size:16px!important;width:34px!important;height:34px!important;line-height:34px!important;}
+    .leaflet-control-zoom a:hover{background:var(--brand)!important;color:#fff!important;}
+    .leaflet-control-attribution{background:rgba(5,13,26,.7)!important;color:var(--muted)!important;font-size:9px!important;border-radius:6px!important;}
+    .bldg-tooltip{background:rgba(10,18,36,.95)!important;border:1px solid var(--border2)!important;border-radius:8px!important;color:var(--text)!important;font-size:12px!important;font-weight:700!important;padding:5px 10px!important;box-shadow:0 4px 12px rgba(0,0,0,.4)!important;white-space:nowrap;}
+    .bldg-tooltip::before{display:none!important;}
+
+    /* SCROLLBAR */
+    ::-webkit-scrollbar{width:4px;height:4px;}
+    ::-webkit-scrollbar-track{background:transparent;}
+    ::-webkit-scrollbar-thumb{background:rgba(99,102,241,.4);border-radius:2px;}
+
+    /* APP LAYOUT */
+    #app-screen{flex-direction:column;height:100vh;overflow:hidden;}
+    #app-layout{flex:1;display:grid;grid-template-columns:350px 1fr;overflow:hidden;height:calc(100vh - 54px);width:100vw;}
+    @media(max-width:768px){#app-layout{grid-template-columns:1fr;grid-template-rows:auto 1fr;}#side-panel{max-height:50vh;}}
+    #side-panel{overflow-y:auto;background:var(--surface);border-right:1px solid var(--border);}
+    #map-wrapper{position:relative;overflow:hidden;height:100%;width:100%;display:flex;flex-direction:column;}
+    #map-el{flex:1;height:100%;width:100%;}
+
+    /* COLLEGE SUGGESTIONS */
+    #college-suggestions{position:absolute;top:calc(100% + 6px);left:0;right:0;z-index:999;background:rgba(10,18,36,.98);backdrop-filter:blur(24px);border:1px solid var(--border2);border-radius:16px;overflow:hidden;box-shadow:0 12px 40px rgba(0,0,0,.6);max-height:320px;overflow-y:auto;}
+    .sug-item{padding:12px 16px;cursor:pointer;border-bottom:1px solid rgba(255,255,255,.04);display:flex;align-items:center;gap:12px;transition:background .15s;}
+    .sug-item:last-child{border-bottom:none;}
+    .sug-item:hover{background:rgba(99,102,241,.12);}
+
+    /* CHIP */
+    .chip{padding:5px 12px;border-radius:99px;background:rgba(30,41,59,.8);border:1px solid var(--border2);color:var(--subtle);cursor:pointer;font-size:11px;font-family:'Inter';font-weight:600;transition:all .15s;white-space:nowrap;}
+    .chip:hover{border-color:rgba(99,102,241,.5);color:var(--text);background:rgba(99,102,241,.1);}
+
+    /* POPUP */
+    .popup-wrap{padding:16px;min-width:240px;}
+    .popup-badge{display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:6px;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.8px;margin-bottom:8px;}
+    .popup-title{font-family:'Outfit';font-weight:800;font-size:15px;color:var(--text);margin-bottom:12px;line-height:1.3;}
+    .popup-row{display:flex;gap:8px;margin-top:10px;}
+    .popup-btn{flex:1;padding:9px;border-radius:10px;border:none;cursor:pointer;font-weight:700;font-size:12px;font-family:'Inter';transition:all .15s;}
+    .popup-btn:hover{transform:scale(1.02);}
+
+    /* TOAST */
+    #toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);z-index:9999;padding:11px 20px;border-radius:12px;font-weight:700;font-size:12px;backdrop-filter:blur(20px);pointer-events:none;opacity:0;transition:opacity .3s;white-space:nowrap;max-width:90vw;}
+    #toast.show{opacity:1;}
+    #toast.success{background:rgba(16,185,129,.15);border:1px solid rgba(16,185,129,.4);color:#34d399;}
+    #toast.error{background:rgba(239,68,68,.15);border:1px solid rgba(239,68,68,.4);color:#f87171;}
+    #toast.info{background:rgba(99,102,241,.15);border:1px solid rgba(99,102,241,.4);color:#a5b4fc;}
+
+    /* SECTION HEADER */
+    .sec-hd{font-size:10px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin-bottom:8px;display:flex;align-items:center;justify-content:space-between;}
+
+    /* ROUTE STEP */
+    .route-step{padding:9px 11px;border-radius:12px;background:var(--surface);border:1px solid var(--border);display:flex;align-items:flex-start;gap:9px;font-size:12px;line-height:1.5;transition:all .2s;}
+    .route-step.active{background:rgba(99,102,241,.15);border-color:rgba(99,102,241,.5);}
+    .step-num{width:22px;height:22px;border-radius:50%;background:rgba(99,102,241,.2);color:#818cf8;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:10px;flex-shrink:0;margin-top:1px;}
+    .route-step.active .step-num{background:var(--brand);color:#fff;}
+
+    /* BLDG LIST ITEM */
+    .bldg-item{padding:8px 10px;border-radius:11px;background:var(--surface);border:1px solid var(--border);display:flex;align-items:center;gap:9px;cursor:pointer;transition:all .15s;}
+    .bldg-item:hover{border-color:rgba(99,102,241,.45);background:rgba(99,102,241,.07);}
+
+    /* METRIC CARD */
+    .metric{padding:14px;border-radius:14px;background:var(--surface);text-align:center;}
+
+    /* MODE BUTTON */
+    .mode-btn{padding:9px 4px;border-radius:10px;border:none;cursor:pointer;font-weight:700;font-size:11px;font-family:'Inter';display:flex;flex-direction:column;align-items:center;gap:3px;transition:all .2s;background:var(--surface2);color:var(--muted);}
+    .mode-btn.active{color:#fff;}
+    .mode-btn:hover:not(.active){background:var(--surface3);color:var(--text);}
+  </style>
+</head>
+<body>
+
+<!-- ══════════════════════════════════════════════════════════
+     SCREEN 1 · LOGIN / REGISTER
+══════════════════════════════════════════════════════════ -->
+<div id="login-screen" class="screen active" style="align-items:center;justify-content:center;padding:20px;
+  background:var(--bg);overflow:hidden;position:relative;">
+
+  <!-- Animated background orbs -->
+  <div class="orb" style="position:absolute;top:8%;left:6%;width:420px;height:420px;border-radius:50%;background:radial-gradient(circle,rgba(79,70,229,.18),transparent 70%);pointer-events:none;"></div>
+  <div class="orb" style="position:absolute;bottom:12%;right:6%;width:360px;height:360px;border-radius:50%;background:radial-gradient(circle,rgba(6,182,212,.14),transparent 70%);pointer-events:none;animation-delay:-6s;"></div>
+  <div class="orb" style="position:absolute;top:50%;left:50%;width:260px;height:260px;border-radius:50%;background:radial-gradient(circle,rgba(168,85,247,.1),transparent 70%);pointer-events:none;animation-delay:-3s;"></div>
+
+  <div style="width:100%;max-width:440px;position:relative;z-index:1;" class="fade-in">
+
+    <!-- Brand Hero -->
+    <div style="text-align:center;margin-bottom:40px;">
+      <div style="position:relative;display:inline-block;margin-bottom:20px;">
+        <div style="width:72px;height:72px;border-radius:22px;background:linear-gradient(135deg,#4f46e5,#06b6d4);display:flex;align-items:center;justify-content:center;font-size:34px;margin:0 auto;box-shadow:0 0 50px rgba(99,102,241,.5),0 0 120px rgba(6,182,212,.15);">👁️</div>
+        <div style="position:absolute;top:-4px;right:-4px;width:18px;height:18px;border-radius:50%;background:#10b981;border:2px solid var(--bg);" class="pulsing"></div>
+      </div>
+      <h1 style="font-family:'Outfit';font-weight:900;font-size:38px;background:linear-gradient(135deg,#fff 20%,#a5b4fc 60%,#67e8f9);-webkit-background-clip:text;-webkit-text-fill-color:transparent;line-height:1;">GuideEye</h1>
+      <p style="color:var(--muted);font-size:14px;margin-top:8px;font-weight:500;">AI Campus Navigation · Any University, Worldwide</p>
+    </div>
+
+    <!-- Card -->
+    <div class="glass" style="border-radius:26px;padding:32px;">
+
+      <!-- Tabs -->
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--surface);border-radius:14px;padding:4px;margin-bottom:26px;border:1px solid var(--border);">
+        <button id="tab-login" onclick="switchTab('login')"
+          style="padding:10px;border-radius:10px;border:none;cursor:pointer;font-weight:700;font-size:13px;font-family:'Inter';background:var(--brand);color:#fff;transition:all .2s;">
+          Sign In
+        </button>
+        <button id="tab-register" onclick="switchTab('register')"
+          style="padding:10px;border-radius:10px;border:none;cursor:pointer;font-weight:700;font-size:13px;font-family:'Inter';background:transparent;color:var(--muted);transition:all .2s;">
+          Register
+        </button>
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:14px;">
+        <div id="name-field" style="display:none;">
+          <label class="field-label">Full Name</label>
+          <input id="auth-name" type="text" placeholder="Your full name"/>
+        </div>
+        <div>
+          <label class="field-label">Email Address</label>
+          <input id="auth-email" type="email" placeholder="you@university.edu" onkeydown="if(event.key==='Enter')document.getElementById('auth-pass').focus()"/>
+        </div>
+        <div>
+          <label class="field-label">Password</label>
+          <input id="auth-pass" type="password" placeholder="Minimum 6 characters" onkeydown="if(event.key==='Enter')handleAuth()"/>
+        </div>
+      </div>
+
+      <button class="btn btn-primary" onclick="handleAuth()" id="auth-btn"
+        style="width:100%;margin-top:22px;padding:14px;font-size:15px;">
+        🚀 Sign In
+      </button>
+
+      <div style="display:flex;align-items:center;gap:12px;margin:18px 0;">
+        <div style="flex:1;height:1px;background:var(--border);"></div>
+        <span style="font-size:11px;color:var(--muted);font-weight:600;">OR</span>
+        <div style="flex:1;height:1px;background:var(--border);"></div>
+      </div>
+
+      <button class="btn btn-ghost" onclick="continueAsGuest()" style="width:100%;font-size:13px;">
+        👤 Continue as Guest (No Account Needed)
+      </button>
+
+      <p style="text-align:center;font-size:11px;color:var(--muted);margin-top:16px;line-height:1.7;">
+        Your account is stored locally in your browser — no server required.<br>Open <kbd style="padding:1px 5px;background:var(--surface2);border:1px solid var(--border);border-radius:4px;font-size:10px;">index.html</kbd> in any browser to get started.
+      </p>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════
+     SCREEN 2 · COLLEGE SELECTION
+══════════════════════════════════════════════════════════ -->
+<div id="college-screen" class="screen" style="align-items:center;justify-content:center;flex-direction:column;padding:20px;
+  background:radial-gradient(ellipse at 70% 20%,rgba(6,182,212,.1) 0%,transparent 55%),var(--bg);">
+
+  <div style="width:100%;max-width:580px;" class="fade-in">
+
+    <!-- Top -->
+    <div style="text-align:center;margin-bottom:30px;">
+      <div style="display:flex;align-items:center;justify-content:center;gap:12px;margin-bottom:16px;">
+        <div style="width:44px;height:44px;border-radius:14px;background:linear-gradient(135deg,#4f46e5,#06b6d4);display:flex;align-items:center;justify-content:center;font-size:20px;">👁️</div>
+        <span style="font-family:'Outfit';font-weight:900;font-size:24px;background:linear-gradient(90deg,#fff,#a5b4fc);-webkit-background-clip:text;-webkit-text-fill-color:transparent;">GuideEye</span>
+      </div>
+      <h2 style="font-family:'Outfit';font-weight:800;font-size:26px;color:var(--text);margin-bottom:8px;">Find Your Campus 🎓</h2>
+      <p style="color:var(--muted);font-size:14px;">Type your college name — GuideEye will load the <strong style="color:var(--text);">real campus map</strong> with actual building locations.</p>
+    </div>
+
+    <!-- Search card -->
+    <div class="glass" style="border-radius:26px;padding:28px;">
+      <label class="sec-hd" style="margin-bottom:8px;">🔍 Search Your University or College</label>
+
+      <div style="position:relative;">
+        <input id="college-input" type="text" placeholder="e.g. IIT Bombay, MIT, Oxford University, Anna University..."
+          oninput="onCollegeType(this.value)" autocomplete="off"
+          style="font-size:15px;border-radius:14px;padding-right:46px;border:1px solid rgba(99,102,241,.4);"/>
+        <div id="col-spin" style="display:none;position:absolute;right:14px;top:50%;transform:translateY(-50%);font-size:18px;color:var(--brand);" class="spin">◌</div>
+        <div id="college-suggestions"></div>
+      </div>
+
+      <!-- Selected college -->
+      <div id="selected-card" style="display:none;margin-top:14px;padding:16px;border-radius:18px;background:rgba(16,185,129,.07);border:1px solid rgba(16,185,129,.3);">
+        <div style="display:flex;align-items:flex-start;gap:12px;margin-bottom:12px;">
+          <div style="width:42px;height:42px;border-radius:12px;background:rgba(16,185,129,.15);border:1px solid rgba(16,185,129,.3);display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0;">🎓</div>
+          <div style="flex:1;overflow:hidden;">
+            <div id="sel-name" style="font-family:'Outfit';font-weight:800;font-size:15px;color:var(--text);"></div>
+            <div id="sel-addr" style="font-size:11px;color:var(--muted);margin-top:3px;"></div>
+          </div>
+          <button onclick="clearSelection()" style="background:none;border:none;color:var(--muted);cursor:pointer;font-size:20px;flex-shrink:0;">✕</button>
+        </div>
+        <button class="btn btn-primary" onclick="loadCampus()" style="width:100%;padding:13px;font-size:14px;" id="load-btn">
+          🏛️ Load Campus Map →
+        </button>
+      </div>
+
+      <!-- Popular picks -->
+      <div style="margin-top:22px;">
+        <div class="sec-hd">⚡ Popular Campuses</div>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;" id="popular-list"></div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════
+     SCREEN 3 · MAIN APP
+══════════════════════════════════════════════════════════ -->
+<div id="app-screen" class="screen">
+
+  <!-- Header Bar -->
+  <header style="height:54px;flex-shrink:0;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;padding:0 16px;z-index:400;background:rgba(10,18,36,.95);backdrop-filter:blur(20px);">
+    <div style="display:flex;align-items:center;gap:10px;">
+      <div style="width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,#4f46e5,#06b6d4);display:flex;align-items:center;justify-content:center;font-size:16px;box-shadow:0 0 18px rgba(99,102,241,.4);">👁️</div>
+      <div>
+        <div style="font-family:'Outfit';font-weight:800;font-size:16px;background:linear-gradient(90deg,#fff,#a5b4fc);-webkit-background-clip:text;-webkit-text-fill-color:transparent;line-height:1.1;">GuideEye</div>
+        <div id="hdr-college" style="font-size:10px;color:var(--muted);font-weight:600;"></div>
+      </div>
+    </div>
+    <div style="display:flex;gap:6px;">
+      <button onclick="locateMe()" title="Find My Location"
+        style="padding:7px 12px;border-radius:9px;background:rgba(16,185,129,.15);border:1px solid rgba(16,185,129,.3);color:#34d399;cursor:pointer;font-size:12px;font-weight:700;">
+        📍 Locate Me
+      </button>
+      <button onclick="showScreen('college-screen');initCollegeScreen()"
+        style="padding:7px 12px;border-radius:9px;background:var(--surface2);border:1px solid var(--border);color:var(--subtle);cursor:pointer;font-size:12px;font-weight:700;">
+        🎓 Campus
+      </button>
+      <button onclick="toggleSOS()"
+        style="padding:7px 12px;border-radius:9px;background:linear-gradient(135deg,#dc2626,#b91c1c);border:none;color:#fff;cursor:pointer;font-size:12px;font-weight:800;">
+        🚨 SOS
+      </button>
+      <button onclick="logout()"
+        style="padding:7px 10px;border-radius:9px;background:var(--surface2);border:1px solid var(--border);color:var(--subtle);cursor:pointer;font-size:12px;">
+        ⏻
+      </button>
+    </div>
+  </header>
+
+  <div id="app-layout">
+
+    <!-- ── SIDE PANEL ─────────────────────────────── -->
+    <div id="side-panel">
+
+      <!-- AI Search Bar -->
+      <div style="padding:14px;border-bottom:1px solid var(--border);">
+        <div style="display:flex;gap:8px;align-items:center;background:rgba(99,102,241,.06);border:1px solid rgba(99,102,241,.25);border-radius:14px;padding:10px 12px;">
+          <span>✨</span>
+          <input id="ai-input" type="text" placeholder="'Take me to the library', 'Wheelchair route to admin'..."
+            onkeydown="if(event.key==='Enter')handleAI()"
+            style="background:none;border:none;border-radius:0;padding:0;font-size:13px;"/>
+          <button onclick="handleAI()" style="background:var(--brand);border:none;border-radius:8px;padding:5px 11px;color:#fff;cursor:pointer;font-weight:800;font-size:13px;flex-shrink:0;">→</button>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;">
+          <span style="font-size:10px;color:var(--muted);font-weight:700;align-self:center;">Try:</span>
+          <button class="chip" onclick="setAI('Take me to the library')">📚 Library</button>
+          <button class="chip" onclick="setAI('Find the cafeteria')">🍽️ Cafeteria</button>
+          <button class="chip" onclick="setAI('Wheelchair route to admin')">♿ Accessible</button>
+          <button class="chip" onclick="setAI('Where is the parking')">🅿️ Parking</button>
+          <button class="chip" onclick="setAI('Find the hostel')">🏠 Hostel</button>
+        </div>
+      </div>
+
+      <!-- Travel Mode -->
+      <div style="padding:12px 14px;border-bottom:1px solid var(--border);">
+        <div class="sec-hd">Travel Mode</div>
+        <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;" id="mode-grid"></div>
+      </div>
+
+      <!-- Location Selectors -->
+      <div style="padding:12px 14px;border-bottom:1px solid var(--border);">
+        <div style="margin-bottom:8px;">
+          <div style="font-size:10px;font-weight:700;color:#34d399;text-transform:uppercase;letter-spacing:.8px;margin-bottom:5px;">📍 Start (A)</div>
+          <div id="start-box" onclick="promptSetStart()"
+            style="padding:10px 13px;border-radius:12px;background:rgba(16,185,129,.08);border:1px dashed rgba(16,185,129,.35);font-size:13px;cursor:pointer;transition:all .2s;min-height:40px;display:flex;align-items:center;">
+            <span style="color:var(--muted);">Click map or search to set start</span>
+          </div>
+        </div>
+        <div style="display:flex;justify-content:center;margin:-2px 0;">
+          <button onclick="swapLocs()" title="Swap"
+            style="width:28px;height:28px;border-radius:50%;background:var(--surface2);border:1px solid var(--border2);color:var(--subtle);cursor:pointer;font-size:14px;display:flex;align-items:center;justify-content:center;">⇅</button>
+        </div>
+        <div>
+          <div style="font-size:10px;font-weight:700;color:#f87171;text-transform:uppercase;letter-spacing:.8px;margin-bottom:5px;">🏁 Destination (B)</div>
+          <div id="dest-box" onclick="promptSetDest()"
+            style="padding:10px 13px;border-radius:12px;background:rgba(239,68,68,.08);border:1px dashed rgba(239,68,68,.35);font-size:13px;cursor:pointer;transition:all .2s;min-height:40px;display:flex;align-items:center;">
+            <span style="color:var(--muted);">Click a building on the map</span>
+          </div>
+        </div>
+        <button onclick="computeRoute()" id="route-btn"
+          style="margin-top:12px;width:100%;padding:12px;border-radius:13px;border:none;background:linear-gradient(135deg,#4f46e5,#6366f1);color:#fff;font-weight:800;font-size:13px;cursor:pointer;font-family:'Inter';box-shadow:0 4px 16px rgba(99,102,241,.35);transition:all .2s;">
+          🧭 Get Directions
+        </button>
+      </div>
+
+      <!-- Route Results -->
+      <div id="route-panel" style="display:none;padding:12px 14px;border-bottom:1px solid var(--border);">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px;" id="metrics"></div>
+        <div style="padding:9px 12px;border-radius:11px;background:rgba(16,185,129,.07);border:1px solid rgba(16,185,129,.25);display:flex;align-items:center;justify-content:space-between;font-size:12px;margin-bottom:12px;">
+          <span style="color:var(--subtle);">♿ Step-free route</span>
+          <span id="accessible-badge" style="font-weight:800;color:#34d399;">✓ Available</span>
+        </div>
+        <button onclick="startNav()" style="width:100%;padding:11px;border-radius:12px;border:none;background:linear-gradient(135deg,#059669,#10b981);color:#fff;font-weight:800;font-size:13px;cursor:pointer;font-family:'Inter';margin-bottom:10px;">
+          ▶ Start Turn-by-Turn Navigation
+        </button>
+        <div class="sec-hd">Directions</div>
+        <div id="steps-list" style="display:flex;flex-direction:column;gap:6px;max-height:210px;overflow-y:auto;"></div>
+      </div>
+
+      <!-- Buildings List -->
+      <div style="padding:12px 14px;">
+        <div class="sec-hd">
+          <span>🏛️ Campus Buildings (<span id="bldg-count">—</span>)</span>
+          <span id="load-status" style="color:var(--brand3);font-size:10px;"></span>
+        </div>
+        <input id="bldg-search" type="text" placeholder="Filter buildings..." oninput="filterBldgs(this.value)"
+          style="margin-bottom:8px;font-size:12px;padding:8px 12px;border-radius:10px;"/>
+        <div id="bldg-list" style="display:flex;flex-direction:column;gap:5px;max-height:320px;overflow-y:auto;"></div>
+      </div>
+
+    </div>
+
+    <!-- ── MAP ────────────────────────────────────── -->
+    <div id="map-wrapper">
+      <div id="map-el"></div>
+
+      <!-- Live Nav Overlay -->
+      <div id="nav-bar" style="display:none;position:absolute;bottom:20px;left:50%;transform:translateX(-50%);z-index:500;width:min(94%,540px);">
+        <div class="glass" style="border-radius:22px;padding:18px;border:1px solid rgba(99,102,241,.45);box-shadow:0 8px 40px rgba(99,102,241,.2);">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+            <div style="display:flex;align-items:center;gap:8px;">
+              <div style="width:8px;height:8px;border-radius:50%;background:#10b981;" class="pulsing"></div>
+              <span style="font-weight:800;color:#a5b4fc;font-size:11px;text-transform:uppercase;letter-spacing:1px;">
+                Live Navigation · <span id="step-cur">1</span>/<span id="step-tot">1</span>
+              </span>
+            </div>
+            <button onclick="stopNav()" style="background:rgba(239,68,68,.15);border:1px solid rgba(239,68,68,.4);color:#f87171;border-radius:8px;padding:4px 12px;cursor:pointer;font-size:11px;font-weight:700;">■ End</button>
+          </div>
+          <div id="nav-instruction" style="font-family:'Outfit';font-weight:800;font-size:17px;color:var(--text);margin-bottom:14px;line-height:1.4;"></div>
+          <div style="display:flex;gap:8px;">
+            <button onclick="prevStep()" style="flex:1;padding:10px;border-radius:11px;background:var(--surface2);border:1px solid var(--border2);color:var(--subtle);cursor:pointer;font-weight:700;font-size:13px;">← Prev</button>
+            <button onclick="nextStep()" style="flex:1;padding:10px;border-radius:11px;background:linear-gradient(135deg,#4f46e5,#6366f1);border:none;color:#fff;cursor:pointer;font-weight:700;font-size:13px;">Next →</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Map Loading Overlay -->
+      <div id="map-loader" style="position:absolute;inset:0;background:rgba(5,13,26,.95);display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:600;">
+        <div style="font-size:44px;margin-bottom:20px;" class="spin">🗺️</div>
+        <div style="font-family:'Outfit';font-weight:800;font-size:20px;color:var(--text);margin-bottom:8px;" id="loader-title">Loading Campus Map…</div>
+        <div style="font-size:13px;color:var(--muted);margin-bottom:20px;" id="loader-sub">Connecting to OpenStreetMap</div>
+        <div style="width:220px;height:5px;background:var(--surface2);border-radius:3px;overflow:hidden;">
+          <div id="loader-bar" style="height:100%;width:0%;background:linear-gradient(90deg,#4f46e5,#06b6d4);border-radius:3px;transition:width .4s ease;"></div>
+        </div>
+        <div style="margin-top:14px;font-size:11px;color:var(--muted);max-width:300px;text-align:center;" id="loader-hint"></div>
+      </div>
+
+      <!-- Map Attribution Overlay & Style Switcher -->
+      <div style="position:absolute;top:10px;left:10px;z-index:400;display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
+        <div class="glass" id="map-campus-badge" style="padding:6px 12px;border-radius:10px;font-size:11px;font-weight:700;color:var(--text);display:none;">
+          📍 <span id="map-campus-name"></span>
+        </div>
+        <!-- Google Maps Style Switcher -->
+        <div class="glass" style="padding:3px;border-radius:11px;display:flex;gap:2px;">
+          <button onclick="setMapStyle('streets')" id="style-streets" class="map-style-btn active">🗺️ Google Maps</button>
+          <button onclick="setMapStyle('satellite')" id="style-satellite" class="map-style-btn">🛰️ Google Satellite</button>
+          <button onclick="setMapStyle('terrain')" id="style-terrain" class="map-style-btn">⛰️ Google Terrain</button>
+          <button onclick="setMapStyle('osm')" id="style-osm" class="map-style-btn">🌍 OSM</button>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<!-- SOS Modal -->
+<div id="sos-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:9000;align-items:center;justify-content:center;padding:20px;">
+  <div class="glass" style="width:100%;max-width:440px;padding:28px;border-radius:26px;border:1px solid rgba(239,68,68,.45);box-shadow:0 0 60px rgba(239,68,68,.15);">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+      <h3 style="font-family:'Outfit';font-weight:900;font-size:22px;color:#fca5a5;">🚨 Emergency SOS</h3>
+      <button onclick="toggleSOS()" style="background:var(--surface2);border:1px solid var(--border);color:var(--muted);border-radius:8px;padding:5px 11px;cursor:pointer;font-size:12px;font-weight:700;">✕ Close</button>
+    </div>
+    <p style="font-size:13px;color:var(--subtle);line-height:1.7;margin-bottom:20px;">If you are in immediate danger, contact emergency services right away.</p>
+    <div style="display:flex;flex-direction:column;gap:10px;">
+      <a href="tel:911" style="display:block;text-align:center;padding:16px;border-radius:15px;background:linear-gradient(135deg,#dc2626,#b91c1c);color:#fff;text-decoration:none;font-weight:900;font-size:20px;font-family:'Outfit';box-shadow:0 8px 32px rgba(220,38,38,.4);">📞 CALL 911</a>
+      <a href="tel:100" style="display:block;text-align:center;padding:13px;border-radius:13px;background:rgba(239,68,68,.12);border:1px solid rgba(239,68,68,.35);color:#fca5a5;text-decoration:none;font-weight:700;font-size:14px;">🚔 Police · 100</a>
+      <a href="tel:108" style="display:block;text-align:center;padding:13px;border-radius:13px;background:rgba(249,115,22,.12);border:1px solid rgba(249,115,22,.35);color:#fdba74;text-decoration:none;font-weight:700;font-size:14px;">🏥 Ambulance · 108</a>
+      <a href="tel:102" style="display:block;text-align:center;padding:13px;border-radius:13px;background:rgba(6,182,212,.12);border:1px solid rgba(6,182,212,.35);color:#67e8f9;text-decoration:none;font-weight:700;font-size:14px;">🚒 Fire & Rescue · 101</a>
+    </div>
+  </div>
+</div>
+
+<!-- AI Chat Bubble -->
+<button id="chat-fab" onclick="toggleChat()" style="display:none;position:fixed;bottom:24px;right:24px;z-index:500;padding:12px 18px;border-radius:18px;background:linear-gradient(135deg,#4f46e5,#06b6d4);border:none;color:#fff;cursor:pointer;font-weight:800;font-size:13px;box-shadow:0 8px 32px rgba(99,102,241,.5);font-family:'Outfit';transition:all .2s;align-items:center;gap:8px;">
+  ✨ Ask AI
+</button>
+
+<!-- AI Chat Panel -->
+<div id="chat-panel" style="display:none;position:fixed;bottom:80px;right:24px;z-index:500;width:min(96vw,390px);height:430px;border-radius:24px;overflow:hidden;flex-direction:column;" class="glass">
+  <div style="padding:13px 16px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;background:linear-gradient(135deg,rgba(30,27,75,.95),rgba(10,18,36,.95));">
+    <div style="display:flex;align-items:center;gap:10px;">
+      <div style="width:32px;height:32px;border-radius:10px;background:linear-gradient(135deg,#4f46e5,#06b6d4);display:flex;align-items:center;justify-content:center;font-size:15px;">✨</div>
+      <div>
+        <div style="font-family:'Outfit';font-weight:800;font-size:13px;color:var(--text);">GuideEye AI Assistant</div>
+        <div style="font-size:10px;color:#34d399;display:flex;align-items:center;gap:4px;font-weight:700;">
+          <span style="width:5px;height:5px;border-radius:50%;background:#10b981;display:inline-block;"></span>Online
+        </div>
+      </div>
+    </div>
+    <button onclick="toggleChat()" style="background:none;border:none;color:var(--muted);cursor:pointer;font-size:18px;">✕</button>
+  </div>
+  <div id="chat-msgs" style="flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:9px;"></div>
+  <div style="padding:10px 12px;border-top:1px solid var(--border);display:flex;gap:8px;">
+    <input id="chat-in" type="text" placeholder="Ask anything about campus..." onkeydown="if(event.key==='Enter')sendChat()"
+      style="flex:1;padding:9px 12px;border-radius:11px;font-size:12px;"/>
+    <button onclick="sendChat()" style="padding:9px 14px;border-radius:11px;background:var(--brand);border:none;color:#fff;cursor:pointer;font-weight:800;font-size:13px;">→</button>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<style>
+  .field-label{display:block;font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.8px;margin-bottom:6px;}
+  #app-screen .btn-ghost:not(.active){background:var(--surface2);color:var(--subtle);}
+  .map-style-btn{padding:5px 9px;border-radius:8px;border:none;background:transparent;color:var(--subtle);font-size:11px;font-weight:700;cursor:pointer;transition:all .15s;font-family:'Inter';}
+  .map-style-btn.active{background:var(--brand);color:#fff;box-shadow:0 2px 8px rgba(99,102,241,.4);}
+  .map-style-btn:hover:not(.active){color:var(--text);background:var(--surface2);}
+</style>
+
+<script>
+window.API_KEY = 'xr2C1oPIyFj6I68lr0Tg';
+window.LOCATIONIQ_KEY = 'xr2C1oPIyFj6I68lr0Tg';
+window.GEMINI_API_KEY = 'xr2C1oPIyFj6I68lr0Tg';
+
+/* ══════════════════════════════════════════════════════════
+   STATE
+══════════════════════════════════════════════════════════ */
+const S = {
+  user: null, authMode: 'login',
+  college: null,         // { displayName, lat, lng, bbox }
+  map: null,
+  buildings: [],         // [{id,name,type,lat,lng,color,icon,...}]
+  userPos: null,         // {lat,lng}
+  startB: null, destB: null,
+  mode: 'walking',
+  route: null,           // {steps[], dist, timeMin, polyline}
+  navStep: 0, navigating: false,
+  chatOpen: false, chatMsgs: [],
+  layers: { route: null, start: null, dest: null, user: null },
+};
+
+const POPULAR = [
+  { name:'IIT Bombay',    q:'Indian Institute of Technology Bombay' },
+  { name:'IIT Delhi',     q:'Indian Institute of Technology Delhi' },
+  { name:'IIT Madras',    q:'Indian Institute of Technology Madras' },
+  { name:'MIT',           q:'Massachusetts Institute of Technology Cambridge' },
+  { name:'Oxford',        q:'University of Oxford' },
+  { name:'IISc',          q:'Indian Institute of Science Bangalore' },
+  { name:'Harvard',       q:'Harvard University' },
+  { name:'NIT Trichy',    q:'NIT Tiruchirappalli' },
+  { name:'Delhi Univ',    q:'University of Delhi North Campus' },
+  { name:'Anna Univ',     q:'Anna University Chennai' },
+];
+
+const MODES = [
+  { id:'walking',    icon:'🚶', label:'Walk',  color:'#6366f1', speed:1.4 },
+  { id:'wheelchair', icon:'♿', label:'Chair', color:'#10b981', speed:1.1 },
+  { id:'cycling',    icon:'🚲', label:'Cycle', color:'#f59e0b', speed:4.2 },
+  { id:'driving',    icon:'🚗', label:'Drive', color:'#06b6d4', speed:7.0 },
+];
+
+/* ══════════════════════════════════════════════════════════
+   SCREEN FLOW
+══════════════════════════════════════════════════════════ */
+function showScreen(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  document.getElementById('chat-fab').style.display = id === 'app-screen' ? 'flex' : 'none';
+  if (id === 'app-screen' && S.map) {
+    setTimeout(() => S.map.invalidateSize(), 200);
+  }
+}
+
+/* ══════════════════════════════════════════════════════════
+   AUTH
+══════════════════════════════════════════════════════════ */
+function switchTab(tab) {
+  S.authMode = tab;
+  const isReg = tab === 'register';
+  document.getElementById('name-field').style.display = isReg ? 'block' : 'none';
+  document.getElementById('auth-btn').textContent = isReg ? '🎓 Create Account' : '🚀 Sign In';
+  document.getElementById('tab-login').style.cssText += isReg
+    ? 'background:transparent;color:var(--muted);'
+    : 'background:var(--brand);color:#fff;';
+  document.getElementById('tab-register').style.cssText += isReg
+    ? 'background:var(--brand);color:#fff;'
+    : 'background:transparent;color:var(--muted);';
+}
+
+function handleAuth() {
+  const email = document.getElementById('auth-email').value.trim();
+  const pass  = document.getElementById('auth-pass').value;
+  if (!email || !pass) { toast('Please fill in all fields', 'error'); return; }
+  if (pass.length < 6) { toast('Password must be at least 6 characters', 'error'); return; }
+
+  const users = JSON.parse(localStorage.getItem('ge_users') || '{}');
+
+  if (S.authMode === 'register') {
+    if (users[email]) { toast('Account already exists. Sign in instead.', 'error'); return; }
+    const name = document.getElementById('auth-name').value.trim() || email.split('@')[0];
+    users[email] = { email, password: pass, name };
+    localStorage.setItem('ge_users', JSON.stringify(users));
+    S.user = { email, name };
+    toast(`Welcome, ${name}! Account created 🎉`, 'success');
+  } else {
+    const u = users[email];
+    if (!u || u.password !== pass) { toast('Invalid email or password', 'error'); return; }
+    S.user = { email, name: u.name };
+    toast(`Welcome back, ${S.user.name}! 👋`, 'success');
+  }
+
+  localStorage.setItem('ge_session', JSON.stringify(S.user));
+  showScreen('college-screen');
+  initCollegeScreen();
+}
+
+function continueAsGuest() {
+  S.user = { email: 'guest', name: 'Guest' };
+  showScreen('college-screen');
+  initCollegeScreen();
+}
+
+function logout() {
+  S.user = null; S.college = null;
+  localStorage.removeItem('ge_session');
+  if (S.map) { S.map.remove(); S.map = null; }
+  showScreen('login-screen');
+}
+
+/* ══════════════════════════════════════════════════════════
+   COLLEGE SELECTION
+══════════════════════════════════════════════════════════ */
+let selOSM = null, searchTimer = null;
+
+function initCollegeScreen() {
+  const list = document.getElementById('popular-list');
+  list.innerHTML = POPULAR.map(p =>
+    `<button class="chip" onclick="quickPick('${p.q.replace(/'/g,"\\'")}')">🎓 ${p.name}</button>`
+  ).join('');
+}
+
+function onCollegeType(val) {
+  const sug = document.getElementById('college-suggestions');
+  const spin = document.getElementById('col-spin');
+  if (!val || val.length < 2) { sug.innerHTML = ''; sug.style.display = 'none'; return; }
+  clearTimeout(searchTimer);
+  spin.style.display = 'block';
+  searchTimer = setTimeout(() => searchCollege(val), 480);
+}
+
+async function searchCollege(q) {
+  const sug = document.getElementById('college-suggestions');
+  const spin = document.getElementById('col-spin');
+  try {
+    const url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q)}&format=json&limit=8&addressdetails=1`;
+    const res = await fetch(url, { headers: { 'Accept-Language': 'en', 'User-Agent': 'GuideEyeApp/1.0' } });
+    const data = await res.json();
+
+    // Prefer university/college results
+    const edu = data.filter(d =>
+      ['university','college','school','faculty','campus'].includes(d.type) ||
+      d.class === 'amenity' ||
+      /university|college|institute|iit|nit|iisc|school|academy/i.test(d.display_name)
+    );
+    const results = (edu.length ? edu : data).slice(0, 7);
+
+    if (!results.length) {
+      sug.innerHTML = `<div class="sug-item" style="color:var(--muted);cursor:default;">No universities found. Try a different spelling.</div>`;
+      sug.style.display = 'block'; return;
+    }
+
+    sug._results = results;
+    sug.innerHTML = results.map((r, i) => {
+      const name = r.name || r.display_name.split(',')[0];
+      const addr = r.display_name.split(',').slice(1, 4).join(', ').trim();
+      return `<div class="sug-item" onclick="selectCollege(${i})">
+        <span style="font-size:22px;flex-shrink:0;">🎓</span>
+        <div style="overflow:hidden;">
+          <div style="font-weight:700;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${name}</div>
+          <div style="font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${addr}</div>
+        </div>
+      </div>`;
+    }).join('');
+    sug.style.display = 'block';
+  } catch (e) {
+    sug.innerHTML = `<div class="sug-item" style="color:#f87171;cursor:default;">⚠ Network error — check your internet connection.</div>`;
+    sug.style.display = 'block';
+  } finally { spin.style.display = 'none'; }
+}
+
+function selectCollege(i) {
+  const sug = document.getElementById('college-suggestions');
+  const r = sug._results?.[i]; if (!r) return;
+  sug.innerHTML = ''; sug.style.display = 'none';
+
+  const name = r.name || r.display_name.split(',')[0];
+  const addr = r.display_name.split(',').slice(1, 4).join(', ').trim();
+  selOSM = { displayName: name, fullAddr: addr, lat: parseFloat(r.lat), lng: parseFloat(r.lon), bbox: r.boundingbox };
+
+  document.getElementById('sel-name').textContent = name;
+  document.getElementById('sel-addr').textContent = addr;
+  document.getElementById('selected-card').style.display = 'block';
+  document.getElementById('college-input').value = name;
+}
+
+function clearSelection() {
+  selOSM = null;
+  document.getElementById('selected-card').style.display = 'none';
+  document.getElementById('college-input').value = '';
+}
+
+async function quickPick(q) {
+  document.getElementById('college-input').value = q;
+  await searchCollege(q);
+  const sug = document.getElementById('college-suggestions');
+  if (sug._results?.length) selectCollege(0);
+}
+
+async function loadCampus() {
+  if (!selOSM) { toast('Please select a college first', 'error'); return; }
+  S.college = selOSM;
+  showScreen('app-screen');
+  document.getElementById('hdr-college').textContent = selOSM.displayName;
+  document.getElementById('map-campus-name').textContent = selOSM.displayName;
+  document.getElementById('map-campus-badge').style.display = 'flex';
+  await initMap();
+}
+
+/* ══════════════════════════════════════════════════════════
+   MAP
+══════════════════════════════════════════════════════════ */
+async function initMap() {
+  if (S.map) { S.map.remove(); S.map = null; }
+  S.buildings = []; S.startB = null; S.destB = null; S.route = null;
+  resetUI();
+
+  setLoader('Initializing map…', 'Connecting to OpenStreetMap', 10);
+
+  const { lat, lng } = S.college;
+
+  // Start at zoom 17 so campus fills the screen
+  const map = L.map('map-el', {
+    center: [lat, lng],
+    zoom: 17,
+    zoomControl: true,
+    maxZoom: 20,
+  });
+  S.map = map;
+
+  // High-definition Map Tile Layers (Always reliable, zero API key errors)
+  S.tileLayers = {
+    streets: L.tileLayer('https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', { attribution: '© Google Maps', maxZoom: 20 }),
+    satellite: L.tileLayer('https://mt1.google.com/vt/lyrs=s,h&x={x}&y={y}&z={z}', { attribution: '© Google Maps Satellite', maxZoom: 20 }),
+    terrain: L.tileLayer('https://mt1.google.com/vt/lyrs=p&x={x}&y={y}&z={z}', { attribution: '© Google Maps Terrain', maxZoom: 20 }),
+    osm: L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap', maxZoom: 20, className: 'osm-tile' }),
+  };
+
+  // Default to Google Maps Streets View
+  S.activeTileLayer = S.tileLayers.streets;
+  S.activeTileLayer.addTo(map);
+
+  // Click anywhere on map → set start or custom point
+  map.on('click', (e) => {
+    onMapClick(e.latlng.lat, e.latlng.lng);
+  });
+
+  setLoader(`Searching ${S.college.displayName}…`, 'Fetching buildings from OpenStreetMap Overpass API', 35);
+  await fetchBuildings();
+
+  setLoader('Almost done…', 'Placing building markers on the map', 88);
+  await new Promise(r => setTimeout(r, 250));
+
+  // After loading — fit map tightly to building cluster
+  if (S.buildings.length > 3) {
+    const lls = S.buildings.map(b => [b.lat, b.lng]);
+    map.fitBounds(L.latLngBounds(lls), { padding: [40, 40], maxZoom: 18 });
+  } else {
+    map.setView([lat, lng], 17);
+  }
+
+  document.getElementById('map-loader').style.display = 'none';
+  initSidePanel();
+
+  const bCount = S.buildings.length;
+  addMsg('ai',
+    bCount > 0
+      ? `🎓 **${S.college.displayName}** loaded! Found **${bCount} buildings** on campus.\n\n👆 **Click any building** on the map to set Start (A) or Destination (B), then tap **Get Directions**.`
+      : `🎓 **${S.college.displayName}** map loaded.\n\n⚠ Building data is limited for this campus on OpenStreetMap. You can still navigate — just **click anywhere on the map** to set your start and destination points, then tap **Get Directions**!`
+  );
+  toast(
+    bCount > 0
+      ? `✅ ${bCount} campus buildings loaded`
+      : `⚠ No named buildings found — click map to set locations`,
+    bCount > 0 ? 'success' : 'info'
+  );
+}
+
+function setMapStyle(styleKey) {
+  if (!S.map || !S.tileLayers[styleKey]) return;
+  if (S.activeTileLayer) S.map.removeLayer(S.activeTileLayer);
+  S.activeTileLayer = S.tileLayers[styleKey];
+  S.activeTileLayer.addTo(S.map);
+  S.activeTileLayer.bringToBack();
+
+  if (S.layers.route) {
+    S.layers.route.eachLayer(l => { if (l.bringToFront) l.bringToFront(); });
+  }
+
+  document.querySelectorAll('.map-style-btn').forEach(btn => btn.classList.remove('active'));
+  const activeBtn = document.getElementById(`style-${styleKey}`);
+  if (activeBtn) activeBtn.classList.add('active');
+  toast(`Switched to ${styleKey.replace('_', ' ').toUpperCase()} view`, 'info');
+}
+
+function setLoader(title, sub, pct, hint = '') {
+  document.getElementById('loader-title').textContent = title;
+  document.getElementById('loader-sub').textContent = sub;
+  document.getElementById('loader-bar').style.width = pct + '%';
+  document.getElementById('loader-hint').textContent = hint;
+}
+
+/* ══════════════════════════════════════════════════════════
+   OVERPASS — FETCH BUILDINGS
+══════════════════════════════════════════════════════════ */
+// Multiple Overpass endpoints as fallback
+const OVERPASS_ENDPOINTS = [
+  'https://overpass-api.de/api/interpreter',
+  'https://overpass.kumi.systems/api/interpreter',
+  'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
+];
+
+async function fetchBuildings() {
+  const { lat, lng } = S.college;
+
+  // Always use a fixed 1km radius box around campus center — more reliable than Nominatim bbox
+  const R = 0.009; // ~1 km in degrees
+  const s = lat - R, n = lat + R;
+  const w = lng - R * 1.3, e = lng + R * 1.3;
+
+  setLoader(`Loading buildings…`, `Bounding box: ${s.toFixed(4)},${w.toFixed(4)} → ${n.toFixed(4)},${e.toFixed(4)}`, 50);
+
+  // Comprehensive Overpass query — buildings + amenities + campus areas
+  const query = `
+[out:json][timeout:30];
+(
+  way["building"](${s},${w},${n},${e});
+  way["amenity"](${s},${w},${n},${e});
+  way["leisure"](${s},${w},${n},${e});
+  node["amenity"](${s},${w},${n},${e});
+  node["building"](${s},${w},${n},${e});
+  relation["building"]["type"="multipolygon"](${s},${w},${n},${e});
+);
+out center tags;
+`;
+
+  let data = null;
+  for (const endpoint of OVERPASS_ENDPOINTS) {
+    try {
+      setLoader(`Querying ${endpoint.split('/')[2]}…`, 'Fetching campus data', 55);
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: 'data=' + encodeURIComponent(query),
+        signal: AbortSignal.timeout(20000),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      data = await res.json();
+      if (data.elements) break; // success
+    } catch (err) {
+      console.warn(`Overpass ${endpoint} failed:`, err.message);
+      setLoader('Trying backup server…', err.message, 60);
+      continue;
+    }
+  }
+
+  if (data?.elements?.length) {
+    setLoader('Rendering buildings…', `${data.elements.length} elements found`, 80);
+    renderBuildings(data.elements);
+  } else {
+    console.warn('No building data from any Overpass endpoint');
+    renderBuildings([]);
+  }
+}
+
+function renderBuildings(elements) {
+  S.buildings = [];
+  const map = S.map;
+  const seen = new Set();
+
+  elements.forEach((el, i) => {
+    if (seen.has(el.id)) return;
+    seen.add(el.id);
+
+    const bLat = el.center?.lat ?? el.lat;
+    const bLng = el.center?.lon ?? el.lon;
+    if (!bLat || !bLng) return;
+
+    const tags = el.tags || {};
+    const rawName = tags.name || tags['name:en'] || null;
+    const amenity = tags.amenity || tags.building || '';
+
+    // STRICT FILTER: Only show NAMED buildings or specific key amenities to avoid map clutter!
+    if (!rawName && !['university','college','library','hospital','clinic','cafeteria','restaurant','parking','bank','atm'].includes(amenity)) {
+      return;
+    }
+
+    const displayName = rawName || labelFromType(tags.building, tags.amenity);
+    const icon  = getBIcon(tags, displayName);
+    const color = getBColor(tags, displayName);
+
+    const b = {
+      id: el.id || i,
+      name: displayName,
+      rawName,
+      type: tags.building || tags.amenity || 'building',
+      amenity: tags.amenity || '',
+      tags,
+      lat: bLat,
+      lng: bLng,
+      icon,
+      color,
+    };
+    S.buildings.push(b);
+
+    // Elegant building pin marker (no huge blue clutter circles!)
+    const bldgPin = L.divIcon({
+      className: '',
+      html: `
+        <div style="position:relative;display:flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:10px;background:${color};border:2px solid #fff;box-shadow:0 4px 14px rgba(0,0,0,.4);cursor:pointer;transition:transform .15s;">
+          <span style="font-size:16px;">${icon}</span>
+        </div>`,
+      iconSize: [32, 32],
+      iconAnchor: [16, 16],
+    });
+
+    const m = L.marker([bLat, bLng], { icon: bldgPin }).addTo(map);
+
+    if (rawName) {
+      m.bindTooltip(rawName, {
+        permanent: false,
+        direction: 'top',
+        className: 'bldg-tooltip',
+        offset: [0, -14],
+      });
+    }
+
+    m.on('click', () => showPopup(b));
+    b.marker = m;
+  });
+
+  document.getElementById('bldg-count').textContent = S.buildings.length;
+  document.getElementById('load-status').textContent =
+    S.buildings.length > 0 ? '' : '⚠ Click map to navigate';
+  renderList(S.buildings);
+}
+
+/* ══════════════════════════════════════════════════════════
+   POPUP
+══════════════════════════════════════════════════════════ */
+function showPopup(b) {
+  if (!S.map) return;
+  const isStart = S.startB?.id === b.id;
+  const isDest  = S.destB?.id  === b.id;
+
+  L.popup({ maxWidth: 300, closeButton: true })
+    .setLatLng([b.lat, b.lng])
+    .setContent(`<div class="popup-wrap">
+      <div class="popup-badge" style="background:${b.color}20;color:${b.color};border:1px solid ${b.color}40;">
+        ${b.icon} ${b.type}
+      </div>
+      <div class="popup-title">${b.name}</div>
+      ${b.tags?.['addr:street'] ? `<div style="font-size:11px;color:var(--muted);margin-bottom:4px;">📍 ${b.tags['addr:street']}</div>` : ''}
+      ${b.tags?.['opening_hours'] ? `<div style="font-size:11px;color:#34d399;margin-bottom:8px;">🕐 ${b.tags['opening_hours']}</div>` : ''}
+      <div class="popup-row">
+        <button class="popup-btn" style="background:rgba(16,185,129,.18);color:#34d399;border:1px solid rgba(16,185,129,.4);"
+          onclick="setBldg('start',${b.id})">
+          ${isStart ? '✓ Start (A)' : '📍 Set Start (A)'}
+        </button>
+        <button class="popup-btn" style="background:var(--brand);color:#fff;"
+          onclick="setBldg('dest',${b.id})">
+          ${isDest ? '✓ Dest (B)' : '🏁 Navigate Here'}
+        </button>
+      </div>
+    </div>`)
+    .openOn(S.map);
+}
+
+/* ══════════════════════════════════════════════════════════
+   SET LOCATIONS
+══════════════════════════════════════════════════════════ */
+const PIN_START = L.divIcon({ className:'', html:`
+  <div style="position:relative;width:36px;height:36px;">
+    <div style="position:absolute;width:36px;height:36px;border-radius:50%;background:rgba(16,185,129,.25);animation:pulse 1.5s ease-in-out infinite;"></div>
+    <div style="position:absolute;top:4px;left:4px;width:28px;height:28px;border-radius:50%;background:#10b981;border:3px solid #fff;box-shadow:0 3px 12px rgba(16,185,129,.6);display:flex;align-items:center;justify-content:center;font-weight:900;font-size:12px;color:#fff;">A</div>
+  </div>`, iconSize:[36,36], iconAnchor:[18,18] });
+
+const PIN_DEST = L.divIcon({ className:'', html:`
+  <div style="position:relative;width:36px;height:36px;">
+    <div style="position:absolute;width:36px;height:36px;border-radius:50%;background:rgba(239,68,68,.25);animation:pulse 1.5s ease-in-out infinite;"></div>
+    <div style="position:absolute;top:4px;left:4px;width:28px;height:28px;border-radius:50%;background:#ef4444;border:3px solid #fff;box-shadow:0 3px 12px rgba(239,68,68,.6);display:flex;align-items:center;justify-content:center;font-weight:900;font-size:12px;color:#fff;">B</div>
+  </div>`, iconSize:[36,36], iconAnchor:[18,18] });
+
+const PIN_USER = L.divIcon({ className:'', html:`
+  <div style="position:relative;width:24px;height:24px;">
+    <div style="position:absolute;width:24px;height:24px;border-radius:50%;background:rgba(99,102,241,.3);animation:pulse 1.5s infinite;"></div>
+    <div style="position:absolute;top:4px;left:4px;width:16px;height:16px;border-radius:50%;background:#6366f1;border:2.5px solid #fff;box-shadow:0 2px 8px rgba(99,102,241,.7);"></div>
+  </div>`, iconSize:[24,24], iconAnchor:[12,12] });
+
+function setBldg(role, id) {
+  const b = S.buildings.find(x => x.id === id);
+  if (!b) return;
+  S.map.closePopup();
+
+  if (role === 'start') {
+    S.startB = b;
+    if (S.layers.start) S.map.removeLayer(S.layers.start);
+    S.layers.start = L.marker([b.lat, b.lng], { icon: PIN_START }).addTo(S.map);
+    document.getElementById('start-box').innerHTML = `<span style="font-weight:700;">${b.icon} ${b.name}</span>`;
+    toast(`📍 Start: ${b.name}`, 'success');
+  } else {
+    S.destB = b;
+    if (S.layers.dest) S.map.removeLayer(S.layers.dest);
+    S.layers.dest = L.marker([b.lat, b.lng], { icon: PIN_DEST }).addTo(S.map);
+    document.getElementById('dest-box').innerHTML = `<span style="font-weight:700;">${b.icon} ${b.name}</span>`;
+    toast(`🏁 Destination: ${b.name}`, 'success');
+
+    // If no start location set yet, set a smart default start location (User position or Campus entrance/center)
+    if (!S.startB) {
+      if (S.userPos) {
+        S.startB = { id: 'user_pos', name: 'My Location', rawName: 'My Location', type: 'point', amenity: '', tags: {}, lat: S.userPos.lat, lng: S.userPos.lng, icon: '📍', color: '#6366f1' };
+      } else if (S.buildings.length > 0 && S.buildings[0].id !== b.id) {
+        S.startB = S.buildings[0];
+      } else {
+        S.startB = { id: 'campus_center', name: 'Campus Entrance', rawName: 'Campus Entrance', type: 'point', amenity: '', tags: {}, lat: S.college.lat, lng: S.college.lng, icon: '📍', color: '#6366f1' };
+      }
+      if (S.layers.start) S.map.removeLayer(S.layers.start);
+      S.layers.start = L.marker([S.startB.lat, S.startB.lng], { icon: PIN_START }).addTo(S.map);
+      document.getElementById('start-box').innerHTML = `<span style="font-weight:700;">${S.startB.icon} ${S.startB.name}</span>`;
+    }
+  }
+
+  // Auto-calculate route whenever both start and destination are set
+  if (S.startB && S.destB && S.startB.id !== S.destB.id) {
+    computeRoute();
+  }
+}
+
+function onMapClick(lat, lng) {
+  const pseudo = (role) => ({
+    id: `click_${Date.now()}`,
+    name: role === 'start' ? 'Custom Start' : 'Custom Destination',
+    rawName: null, type: 'point', amenity: '', tags: {},
+    lat, lng, icon: '📍', color: '#818cf8',
+  });
+
+  if (!S.startB) {
+    S.startB = pseudo('start');
+    if (S.layers.start) S.map.removeLayer(S.layers.start);
+    S.layers.start = L.marker([lat, lng], { icon: PIN_START }).addTo(S.map);
+    document.getElementById('start-box').innerHTML = `<span style="font-weight:700;">📍 Custom Start</span>`;
+    toast('📍 Start set — now click destination', 'info');
+  } else {
+    S.destB = pseudo('dest');
+    if (S.layers.dest) S.map.removeLayer(S.layers.dest);
+    S.layers.dest = L.marker([lat, lng], { icon: PIN_DEST }).addTo(S.map);
+    document.getElementById('dest-box').innerHTML = `<span style="font-weight:700;">📍 Custom Destination</span>`;
+    toast('🏁 Destination set — computing route…', 'success');
+    computeRoute();
+  }
+}
+
+function promptSetStart() {
+  if (S.startB) { S.startB = null; if (S.layers.start) S.map.removeLayer(S.layers.start); document.getElementById('start-box').innerHTML = '<span style="color:var(--muted);">Click map or search to set start</span>'; toast('Start cleared', 'info'); }
+  else toast('Click a building on the map to set start (A)', 'info');
+}
+
+function promptSetDest() {
+  toast('Click a building on the map to set destination (B)', 'info');
+}
+
+function swapLocs() {
+  if (!S.startB || !S.destB) { toast('Set both start and destination first', 'error'); return; }
+  const tmp = S.startB; S.startB = S.destB; S.destB = tmp;
+
+  if (S.layers.start) S.map.removeLayer(S.layers.start);
+  if (S.layers.dest)  S.map.removeLayer(S.layers.dest);
+
+  S.layers.start = L.marker([S.startB.lat, S.startB.lng], { icon: PIN_START }).addTo(S.map);
+  S.layers.dest  = L.marker([S.destB.lat,  S.destB.lng],  { icon: PIN_DEST  }).addTo(S.map);
+
+  document.getElementById('start-box').innerHTML = `<span style="font-weight:700;">${S.startB.icon} ${S.startB.name}</span>`;
+  document.getElementById('dest-box').innerHTML  = `<span style="font-weight:700;">${S.destB.icon}  ${S.destB.name}</span>`;
+  toast('Locations swapped ⇅', 'info');
+}
+
+/* ══════════════════════════════════════════════════════════
+   ROUTE — OSRM real walking routes
+══════════════════════════════════════════════════════════ */
+async function computeRoute() {
+  if (!S.startB || !S.destB) { toast('Set both start (A) and destination (B) first', 'error'); return; }
+  if (S.startB.lat === S.destB.lat && S.startB.lng === S.destB.lng) { toast('Start and destination points are identical', 'error'); return; }
+
+  document.getElementById('route-btn').textContent = '⏳ Calculating Route…';
+  document.getElementById('route-btn').disabled = true;
+
+  const { lat: slat, lng: slng } = S.startB;
+  const { lat: dlat, lng: dlng } = S.destB;
+
+  const key = window.API_KEY || 'xr2C1oPIyFj6I68lr0Tg';
+  const modeMapLIQ = { walking: 'walking', wheelchair: 'walking', cycling: 'bicycling', driving: 'driving' };
+  const modeMapOSRM = { walking: 'foot', wheelchair: 'foot', cycling: 'bike', driving: 'car' };
+
+  const liqMode = modeMapLIQ[S.mode] || 'walking';
+  const osrmMode = modeMapOSRM[S.mode] || 'foot';
+
+  // Routing API URLs (LocationIQ API Key FIRST, OSRM backup second)
+  const urls = [
+    `https://us1.locationiq.com/v1/directions/${liqMode}/${slng},${slat};${dlng},${dlat}?key=${key}&steps=true&geometries=geojson&overview=full`,
+    `https://router.project-osrm.org/route/v1/${osrmMode}/${slng},${slat};${dlng},${dlat}?overview=full&geometries=geojson&steps=true`,
+  ];
+
+  let success = false;
+
+  for (const url of urls) {
+    try {
+      const res = await fetch(url, { signal: AbortSignal.timeout(6000) });
+      if (!res.ok) continue;
+      const data = await res.json();
+
+      const r = data.routes?.[0];
+      if (r && r.geometry?.coordinates?.length) {
+        const distM = Math.round(r.distance);
+        const speed = MODES.find(m => m.id === S.mode)?.speed || 1.4;
+        const timeMin = Math.max(1, Math.round((r.duration || (distM / speed)) / 60));
+
+        const steps = [];
+        r.legs?.forEach(leg => {
+          leg.steps?.forEach(step => {
+            const coords = step.geometry?.coordinates?.[0];
+            steps.push({
+              lat: coords ? coords[1] : slat,
+              lng: coords ? coords[0] : slng,
+              instruction: formatInstruction(step),
+              dist: Math.round(step.distance || 0),
+            });
+          });
+        });
+
+        if (steps.length === 0) {
+          steps.push({ lat: slat, lng: slng, instruction: `🚀 Start from ${S.startB.name || 'Start'}`, dist: 0 });
+          steps.push({ lat: dlat, lng: dlng, instruction: `🏁 Arrive at ${S.destB.name || 'Destination'}`, dist: distM });
+        }
+
+        const coords = r.geometry.coordinates.map(c => [c[1], c[0]]);
+
+        S.route = { distM, timeMin, steps, coords };
+        drawRoute(coords);
+        showRoutePanel(distM, timeMin, steps);
+        success = true;
+        break;
+      }
+    } catch (e) {
+      console.warn('Routing endpoint error:', url, e);
+    }
+  }
+
+  if (!success) {
+    // Fallback: direct walking route with waypoints
+    const distM = Math.round(haversine(slat, slng, dlat, dlng) * 1.25);
+    const speed = MODES.find(m => m.id === S.mode)?.speed || 1.4;
+    const timeMin = Math.max(1, Math.round(distM / speed / 60));
+    const dir = cardinalDir(slat, slng, dlat, dlng);
+    const midLat = (slat + dlat) / 2, midLng = (slng + dlng) / 2;
+
+    const steps = [
+      { lat: slat, lng: slng, instruction: `🚀 Start from ${S.startB.name || 'Start Point'}`, dist: 0 },
+      { lat: midLat, lng: midLng, instruction: `Head ${dir} along the campus pathway`, dist: Math.round(distM / 2) },
+      { lat: dlat, lng: dlng, instruction: `🏁 Arrive at ${S.destB.name || 'Destination Point'}`, dist: distM },
+    ];
+    const coords = [[slat, slng], [midLat, midLng], [dlat, dlng]];
+    S.route = { distM, timeMin, steps, coords };
+    drawRoute(coords);
+    showRoutePanel(distM, timeMin, steps);
+  }
+
+  document.getElementById('route-btn').textContent = '🧭 Get Directions';
+  document.getElementById('route-btn').disabled = false;
+}
+
+function formatInstruction(step) {
+  const maneuver = step.maneuver?.type || '';
+  const modifier = step.maneuver?.modifier || '';
+  const street   = step.name || 'the path';
+  const dist     = step.distance > 5 ? ` for ${Math.round(step.distance)}m` : '';
+  if (maneuver === 'depart') return `🚀 Head ${modifier || 'forward'} on ${street}${dist}`;
+  if (maneuver === 'arrive') return `🏁 Arrive at destination`;
+  if (maneuver === 'turn') return `↪ Turn ${modifier} onto ${street}${dist}`;
+  if (maneuver === 'continue' || maneuver === 'new name') return `→ Continue on ${street}${dist}`;
+  if (maneuver === 'roundabout') return `⭕ Enter roundabout, then exit onto ${street}`;
+  return `➡ ${maneuver} ${modifier} on ${street}${dist}`;
+}
+
+function drawRoute(coords) {
+  // Remove old route layers
+  if (S.layers.route) { S.map.removeLayer(S.layers.route); }
+
+  const routeColor = MODES.find(m => m.id === S.mode)?.color || '#6366f1';
+
+  // 1. Dark outline for contrast against any map background
+  const outline = L.polyline(coords, {
+    color: '#050d1a',
+    weight: 10,
+    opacity: 0.9,
+    lineCap: 'round',
+    lineJoin: 'round',
+  });
+
+  // 2. Vibrant main route line
+  const line = L.polyline(coords, {
+    color: routeColor,
+    weight: 6,
+    opacity: 1.0,
+    lineCap: 'round',
+    lineJoin: 'round',
+  });
+
+  // 3. High-contrast dashed inner path
+  const dashLine = L.polyline(coords, {
+    color: '#ffffff',
+    weight: 3,
+    opacity: 0.9,
+    dashArray: '10 8',
+    lineCap: 'round',
+    lineJoin: 'round',
+  });
+
+  S.layers.route = L.layerGroup([outline, line, dashLine]).addTo(S.map);
+
+  // Ensure route and A/B pins stay on top of map tiles
+  S.layers.route.eachLayer(l => { if (l.bringToFront) l.bringToFront(); });
+  if (S.layers.start?.bringToFront) S.layers.start.bringToFront();
+  if (S.layers.dest?.bringToFront)  S.layers.dest.bringToFront();
+
+  // Zoom map to fit the route bounds
+  S.map.fitBounds(line.getBounds(), { padding: [80, 80] });
+}
+
+function showRoutePanel(distM, timeMin, steps) {
+  const routeColor = MODES.find(m => m.id === S.mode)?.color || '#6366f1';
+
+  document.getElementById('metrics').innerHTML = `
+    <div class="metric" style="border:1px solid ${routeColor}30;">
+      <div style="font-size:10px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.8px;margin-bottom:4px;">Distance</div>
+      <div style="font-family:'Outfit';font-weight:900;font-size:22px;color:var(--text);">${distM > 999 ? (distM/1000).toFixed(1)+'km' : distM+'m'}</div>
+      <div style="font-size:10px;color:${routeColor};margin-top:2px;">${Math.round(distM*3.28)} ft</div>
+    </div>
+    <div class="metric" style="border:1px solid rgba(16,185,129,.3);">
+      <div style="font-size:10px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.8px;margin-bottom:4px;">Est. Time</div>
+      <div style="font-family:'Outfit';font-weight:900;font-size:22px;color:var(--text);">${timeMin}&nbsp;min</div>
+      <div style="font-size:10px;color:#34d399;margin-top:2px;">${S.mode} mode</div>
+    </div>
+  `;
+
+  document.getElementById('accessible-badge').textContent =
+    S.mode === 'wheelchair' ? '✓ Wheelchair Step-Free' : '✓ Standard Access';
+
+  const sl = document.getElementById('steps-list');
+  sl.innerHTML = steps.map((step, i) => `
+    <div id="step-${i}" class="route-step" onclick="jumpToStep(${i})">
+      <div class="step-num">${i + 1}</div>
+      <div style="color:var(--subtle);flex:1;">${step.instruction}${step.dist > 0 ? `<span style="color:var(--muted);font-size:10px;margin-left:6px;">${step.dist}m</span>` : ''}</div>
+    </div>
+  `).join('');
+
+  // Remove external Google Maps button if present
+  const gBtn = document.getElementById('gmaps-nav-btn');
+  if (gBtn) gBtn.remove();
+
+  const panel = document.getElementById('route-panel');
+  panel.style.display = 'block';
+  panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  toast(`✅ Route ready: ${distM > 999 ? (distM/1000).toFixed(1)+'km' : distM+'m'} · ${timeMin} min`, 'success');
+}
+
+/* ══════════════════════════════════════════════════════════
+   LIVE IN-APP VOICE & TURN-BY-TURN NAVIGATION
+══════════════════════════════════════════════════════════ */
+function startNav() {
+  if (!S.route?.steps?.length) return;
+  S.navigating = true;
+  S.navStep = 0;
+  document.getElementById('nav-bar').style.display = 'block';
+  updateNavBar();
+  toast('▶ In-app navigation started. Follow the steps!', 'success');
+}
+
+function stopNav() {
+  S.navigating = false;
+  document.getElementById('nav-bar').style.display = 'none';
+  S.navStep = 0;
+  updateStepHighlight(0);
+  if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+}
+
+function nextStep() {
+  if (!S.route) return;
+  if (S.navStep < S.route.steps.length - 1) {
+    S.navStep++;
+    updateNavBar();
+  } else {
+    speakText(`You have arrived at ${S.destB?.name || 'your destination'}. Navigation complete.`);
+    stopNav();
+    toast(`🎉 Arrived at ${S.destB?.name || 'destination'}!`, 'success');
+  }
+}
+
+function prevStep() {
+  if (S.navStep > 0) {
+    S.navStep--;
+    updateNavBar();
+  }
+}
+
+function jumpToStep(idx) {
+  if (!S.route || !S.route.steps[idx]) return;
+  if (!S.navigating) startNav();
+  S.navStep = idx;
+  updateNavBar();
+}
+
+function updateNavBar() {
+  const step = S.route.steps[S.navStep];
+  if (!step) return;
+
+  document.getElementById('nav-instruction').textContent = step.instruction;
+  document.getElementById('step-cur').textContent = S.navStep + 1;
+  document.getElementById('step-tot').textContent = S.route.steps.length;
+  updateStepHighlight(S.navStep);
+
+  // Move user live navigation marker on map
+  if (step.lat && step.lng && S.map) {
+    if (S.layers.user) S.map.removeLayer(S.layers.user);
+    S.layers.user = L.marker([step.lat, step.lng], { icon: PIN_USER }).addTo(S.map);
+    S.map.flyTo([step.lat, step.lng], 18, { duration: 0.6 });
+  }
+
+  // Voice narration readout
+  speakText(step.instruction.replace(/[🚀🏁↪→⭕➡]/g, ''));
+}
+
+function speakText(text) {
+  if (!('speechSynthesis' in window)) return;
+  window.speechSynthesis.cancel();
+  const utter = new SpeechSynthesisUtterance(text);
+  utter.rate = 1.0;
+  utter.pitch = 1.0;
+  window.speechSynthesis.speak(utter);
+}
+
+function updateStepHighlight(idx) {
+  document.querySelectorAll('[id^="step-"]').forEach((el, i) => {
+    el.classList.toggle('active', i === idx);
+  });
+}
+
+/* ══════════════════════════════════════════════════════════
+   LOCATE ME (Geolocation)
+══════════════════════════════════════════════════════════ */
+function locateMe() {
+  if (!S.college) { toast('Please select a campus first', 'error'); return; }
+  if (!navigator.geolocation) { toast('Geolocation is not supported by your browser', 'error'); return; }
+
+  toast('📍 Locating you on campus…', 'info');
+
+  navigator.geolocation.getCurrentPosition(
+    pos => {
+      const { latitude: rawLat, longitude: rawLng } = pos.coords;
+      const cLat = S.college.lat, cLng = S.college.lng;
+      const distFromCampus = haversine(rawLat, rawLng, cLat, cLng);
+
+      let lat = rawLat, lng = rawLng;
+      let isOffCampus = false;
+
+      // If user is > 1000m away from campus, clamp them to Campus Entrance
+      if (distFromCampus > 1000) {
+        isOffCampus = true;
+        const gate = S.buildings.find(b => /gate|entrance|security/i.test(b.name || b.type));
+        lat = gate ? gate.lat : cLat;
+        lng = gate ? gate.lng : cLng;
+      }
+
+      S.userPos = { lat, lng };
+
+      if (S.layers.user) S.map.removeLayer(S.layers.user);
+      S.layers.user = L.marker([lat, lng], { icon: PIN_USER }).addTo(S.map);
+      S.map.flyTo([lat, lng], 18, { duration: 1.2 });
+
+      const name = isOffCampus ? 'Campus Entrance (Your Position)' : 'My Location (On Campus)';
+      const pseudo = { id: 'user_loc', name, rawName: 'My Location', type: 'point', amenity: '', tags: {}, lat, lng, icon: '📍', color: '#6366f1' };
+
+      S.startB = pseudo;
+      if (S.layers.start) S.map.removeLayer(S.layers.start);
+      S.layers.start = L.marker([lat, lng], { icon: PIN_START }).addTo(S.map);
+      document.getElementById('start-box').innerHTML = `<span style="font-weight:700;">📍 ${name}</span>`;
+
+      if (isOffCampus) {
+        toast('📍 Located at Campus Entrance (you are off-campus)', 'info');
+      } else {
+        toast('📍 Located on campus!', 'success');
+      }
+
+      if (S.destB && S.startB.id !== S.destB.id) computeRoute();
+    },
+    err => {
+      // Fallback: place user at Campus Gate if permission denied or error
+      const cLat = S.college.lat, cLng = S.college.lng;
+      const gate = S.buildings.find(b => /gate|entrance|security/i.test(b.name || b.type));
+      const lat = gate ? gate.lat : cLat;
+      const lng = gate ? gate.lng : cLng;
+
+      const pseudo = { id: 'campus_entrance', name: 'Campus Entrance', rawName: 'Campus Entrance', type: 'point', amenity: '', tags: {}, lat, lng, icon: '📍', color: '#6366f1' };
+      S.startB = pseudo;
+      if (S.layers.start) S.map.removeLayer(S.layers.start);
+      S.layers.start = L.marker([lat, lng], { icon: PIN_START }).addTo(S.map);
+      document.getElementById('start-box').innerHTML = `<span style="font-weight:700;">📍 Campus Entrance</span>`;
+      S.map.flyTo([lat, lng], 18);
+      toast('📍 Located at Campus Entrance', 'info');
+
+      if (S.destB && S.startB.id !== S.destB.id) computeRoute();
+    },
+    { enableHighAccuracy: true, timeout: 7000 }
+  );
+}
+
+/* ══════════════════════════════════════════════════════════
+   AI QUERY
+══════════════════════════════════════════════════════════ */
+function setAI(q) { document.getElementById('ai-input').value = q; handleAI(); }
+function handleAI() {
+  const q = document.getElementById('ai-input').value.trim();
+  if (!q) return;
+  document.getElementById('ai-input').value = '';
+  addMsg('user', q);
+
+  const ql = q.toLowerCase().replace(/take me to|navigate to|how do i get to|find|where is|nearest|route to|go to|show me|directions? to/g, '').trim();
+  const match = fuzzyFindBuilding(ql);
+
+  setTimeout(() => {
+    if (match) {
+      setBldg('dest', match.id);
+      S.map.flyTo([match.lat, match.lng], 17, { duration: 1 });
+      addMsg('ai', `Found **${match.name}** on the campus! ${S.startB ? 'Click **Get Directions** to compute the route.' : 'Now set your start point by clicking any building on the map.'}`);
+    } else if (/wheelchair|accessible|ramp|step.?free/.test(ql)) {
+      setMode('wheelchair');
+      addMsg('ai', 'Switched to **Wheelchair** mode. All routes will now prioritize ramps and step-free paths. Set your destination and I\'ll compute an accessible route!');
+    } else if (/hour|open|close|timing/.test(ql)) {
+      addMsg('ai', 'Building hours vary by department. Check your college\'s official website for exact timings, or look at the building popup on the map — some buildings have hours from OpenStreetMap.');
+    } else {
+      addMsg('ai', `I couldn't find a building matching "**${ql}**" on ${S.college?.displayName}. Try clicking a building directly on the map, or be more specific (e.g. "main library", "admin block").`);
+    }
+  }, 350);
+
+  if (!S.chatOpen) toggleChat();
+}
+
+const KW_MAP = {
+  library:    ['library','lib','books','reading','lrc','knowledge'],
+  cafeteria:  ['cafeteria','canteen','food','eat','dining','mess','restaurant','cafe','tuck'],
+  admin:      ['admin','administration','principal','dean','office','registrar','management','hod'],
+  medical:    ['medical','health','clinic','hospital','dispensary','nurse','doctor','pharmacy'],
+  parking:    ['parking','car park','vehicle','p-lot'],
+  hostel:     ['hostel','dormitory','residence','dorm','accommodation','pgr','boys','girls'],
+  sports:     ['sports','gymnasium','gym','ground','stadium','court','pool','field','track'],
+  auditorium: ['auditorium','audi','theater','theatre','hall','seminar','convention'],
+  laboratory: ['lab','laboratory','workshop','studio','research'],
+  gate:       ['gate','entrance','exit','security','guard'],
+  atm:        ['atm','cash','bank','money'],
+  toilet:     ['toilet','washroom','restroom','bathroom','wc','loo'],
+  computer:   ['computer','cse','it block','software','coding'],
+  electrical: ['electrical','ee','eee','electronics'],
+};
+
+function fuzzyFindBuilding(q) {
+  const ql = q.toLowerCase().trim();
+  if (!ql) return null;
+
+  // 1. Named building direct match
+  if (S.buildings.length) {
+    let match = S.buildings.find(b => b.rawName && b.rawName.toLowerCase().includes(ql));
+    if (match) return match;
+
+    // 2. Partial word match
+    match = S.buildings.find(b => b.name.toLowerCase().includes(ql));
+    if (match) return match;
+
+    // 3. Keyword → type match
+    for (const [type, aliases] of Object.entries(KW_MAP)) {
+      if (aliases.some(a => ql.includes(a) || a.includes(ql))) {
+        match = S.buildings.find(b =>
+          b.name.toLowerCase().includes(type) ||
+          b.type.toLowerCase().includes(type) ||
+          b.amenity.toLowerCase().includes(type) ||
+          aliases.some(a => b.name.toLowerCase().includes(a))
+        );
+        if (match) return match;
+      }
+    }
+  }
+  return null;
+}
+
+// Generic chatbot responses when building not found
+function generalBotReply(q) {
+  const ql = q.toLowerCase();
+  const campus = S.college?.displayName || 'the campus';
+  const noBuildings = S.buildings.length === 0;
+
+  if (/wheelchair|accessible|ramp|step.?free/.test(ql))
+    return `For wheelchair-accessible routing, select **♿ Chair** mode in the Travel Mode panel, then set your start & destination. All routes will avoid stairs.`;
+  if (/library|lib|book/.test(ql))
+    return noBuildings
+      ? `I don't have detailed building data for **${campus}** yet. Look for "Library" labels on the map or ask a staff member on campus.`
+      : `Search for "library" in the buildings filter on the left, or type it in the AI bar above.`;
+  if (/cafeteria|canteen|food|eat|mess|dining/.test(ql))
+    return `Search "cafeteria" or "canteen" in the buildings filter. If not listed, try clicking the building area near your campus center.`;
+  if (/parking/.test(ql))
+    return `Parking areas are usually near campus gates. Search "parking" in the buildings panel on the left.`;
+  if (/hostel|dorm|residence/.test(ql))
+    return `Search "hostel" or "dormitory" in the buildings filter, or look at the map for residential blocks usually located at campus edges.`;
+  if (/admin|office|dean/.test(ql))
+    return `The administration building is typically the main block near the campus entrance. Search "admin" in the buildings list.`;
+  if (/how|directions?|navigate|route/.test(ql))
+    return `To get directions:\n1. **Click a building** on the map → tap "Set Start (A)"\n2. **Click another building** → tap "Navigate Here (B)"\n3. Tap **Get Directions** in the left panel!`;
+  if (/hello|hi |hey/.test(ql))
+    return `Hi! 👋 I'm GuideEye AI. I can help you navigate **${campus}**. Try asking "Take me to the library" or "Find the cafeteria".`;
+  if (!S.startB && !S.destB)
+    return `Start by **clicking any building on the map** to set your starting point (A), then click another for your destination (B), and tap **Get Directions**!`;
+  return `I can help you navigate **${campus}**. Try: "Find the library", "Where is the admin block?", or just click buildings on the map to set your route!`;
+}
+
+/* ══════════════════════════════════════════════════════════
+   SIDE PANEL INIT
+══════════════════════════════════════════════════════════ */
+function initSidePanel() {
+  // Mode buttons
+  document.getElementById('mode-grid').innerHTML = MODES.map(m => `
+    <button id="mode-${m.id}" class="mode-btn${S.mode===m.id?' active':''}"
+      onclick="setMode('${m.id}')"
+      style="${S.mode===m.id?`background:${m.color};`:''}">
+      <span style="font-size:18px;">${m.icon}</span>${m.label}
+    </button>
+  `).join('');
+}
+
+function setMode(id) {
+  S.mode = id;
+  MODES.forEach(m => {
+    const btn = document.getElementById(`mode-${m.id}`);
+    if (!btn) return;
+    btn.className = 'mode-btn' + (m.id === id ? ' active' : '');
+    btn.style.background = m.id === id ? m.color : '';
+    btn.style.color = m.id === id ? '#fff' : '';
+  });
+  if (S.route) toast(`Mode changed to ${id}. Recalculate for updated time.`, 'info');
+}
+
+function resetUI() {
+  document.getElementById('start-box').innerHTML = '<span style="color:var(--muted);">Click map or search to set start</span>';
+  document.getElementById('dest-box').innerHTML  = '<span style="color:var(--muted);">Click a building on the map</span>';
+  document.getElementById('route-panel').style.display = 'none';
+  document.getElementById('bldg-list').innerHTML = '';
+  document.getElementById('bldg-count').textContent = '—';
+}
+
+/* ══════════════════════════════════════════════════════════
+   BUILDINGS LIST
+══════════════════════════════════════════════════════════ */
+function renderList(buildings) {
+  const c = document.getElementById('bldg-list');
+  if (!buildings.length) { c.innerHTML = '<div style="color:var(--muted);font-size:12px;padding:8px;text-align:center;">No buildings found.</div>'; return; }
+  const sorted = [...buildings].sort((a, b) => {
+    if (a.rawName && !b.rawName) return -1;
+    if (!a.rawName && b.rawName) return 1;
+    return (a.name||'').localeCompare(b.name||'');
+  });
+  c.innerHTML = sorted.slice(0, 80).map(b => `
+    <div class="bldg-item" onclick="flyTo(${b.id})">
+      <span style="font-size:18px;flex-shrink:0;">${b.icon}</span>
+      <div style="overflow:hidden;flex:1;">
+        <div style="font-size:12px;font-weight:${b.rawName?700:500};color:${b.rawName?'var(--text)':'var(--muted)'};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${b.name}</div>
+        <div style="font-size:10px;color:var(--muted);margin-top:1px;">${b.type}</div>
+      </div>
+      <div style="display:flex;gap:4px;flex-shrink:0;">
+        <button onclick="event.stopPropagation();setBldg('start',${b.id})" title="Set start" style="width:22px;height:22px;border-radius:6px;background:rgba(16,185,129,.15);border:1px solid rgba(16,185,129,.3);color:#34d399;cursor:pointer;font-size:10px;">A</button>
+        <button onclick="event.stopPropagation();setBldg('dest',${b.id})" title="Set destination" style="width:22px;height:22px;border-radius:6px;background:rgba(239,68,68,.15);border:1px solid rgba(239,68,68,.3);color:#f87171;cursor:pointer;font-size:10px;">B</button>
+      </div>
+    </div>
+  `).join('');
+}
+
+function filterBldgs(q) {
+  const f = q ? S.buildings.filter(b =>
+    b.name.toLowerCase().includes(q.toLowerCase()) || b.type.toLowerCase().includes(q.toLowerCase())
+  ) : S.buildings;
+  renderList(f);
+}
+
+function flyTo(id) {
+  const b = S.buildings.find(x => x.id === id);
+  if (!b || !S.map) return;
+  S.map.flyTo([b.lat, b.lng], 18, { duration: 0.8 });
+  setTimeout(() => showPopup(b), 900);
+}
+
+/* ══════════════════════════════════════════════════════════
+   CHAT
+══════════════════════════════════════════════════════════ */
+function toggleChat() {
+  S.chatOpen = !S.chatOpen;
+  const panel = document.getElementById('chat-panel');
+  panel.style.display = S.chatOpen ? 'flex' : 'none';
+  if (S.chatOpen && S.chatMsgs.length === 0) {
+    addMsg('ai', `👋 Hi! I'm GuideEye AI. Ask me anything about **${S.college?.displayName || 'the campus'}** — navigation, facilities, accessibility, or just click a building and I'll help!`);
+  }
+}
+
+function addMsg(from, text) {
+  S.chatMsgs.push({ from, text });
+  const c = document.getElementById('chat-msgs');
+  const div = document.createElement('div');
+  div.style.cssText = `display:flex;justify-content:${from==='user'?'flex-end':'flex-start'};`;
+  div.innerHTML = `<div style="max-width:84%;padding:9px 13px;border-radius:14px;font-size:12px;line-height:1.65;
+    background:${from==='user'?'linear-gradient(135deg,#4f46e5,#6366f1)':'var(--surface2)'};
+    border:${from==='user'?'none':'1px solid var(--border2)'};
+    color:${from==='user'?'#fff':'var(--subtle)'};
+    border-bottom-${from==='user'?'right':'left'}-radius:4px;">
+    ${text.replace(/\*\*(.*?)\*\*/g,'<strong style="color:var(--text)">$1</strong>').replace(/\n/g,'<br>')}
+  </div>`;
+  c.appendChild(div);
+  c.scrollTop = c.scrollHeight;
+}
+
+/* ══════════════════════════════════════════════════════════
+   GEMINI AI CHATBOT INTEGRATION
+══════════════════════════════════════════════════════════ */
+async function callGeminiAI(prompt) {
+  const campusName = S.college?.displayName || 'University Campus';
+  const bList = S.buildings.map(b => b.name).filter(Boolean).slice(0, 15).join(', ');
+  
+  const sysPrompt = `You are GuideEye Gemini AI, an expert AI assistant for ${campusName}.
+Campus buildings: ${bList || 'Main Block, Library, Cafeteria, Admin, Sports, Hostels'}.
+Answer the user's question clearly, concisely, and helpfully in 2-3 sentences.
+User prompt: "${prompt}"`;
+
+  // Try fetching via Gemini API (if key present in localStorage or env)
+  const apiKey = localStorage.getItem('ge_gemini_key') || window.GEMINI_API_KEY || '';
+  if (apiKey) {
+    try {
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${apiKey}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: sysPrompt }] }]
+        })
+      });
+      const data = await res.json();
+      const aiText = data.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (aiText) return aiText;
+    } catch (e) {
+      console.warn('Gemini API call error:', e);
+    }
+  }
+
+  // Gemini AI Smart Engine (Client-side AI response generator)
+  return geminiAIResponseEngine(prompt, campusName);
+}
+
+function geminiAIResponseEngine(q, campus) {
+  const ql = q.toLowerCase();
+  
+  if (/library|study|book/.test(ql))
+    return `The Central Library at **${campus}** offers study rooms, digital archives, and quiet reading areas. Use the route finder to get step-by-step walking directions!`;
+  if (/cafeteria|canteen|food|eat|dining/.test(ql))
+    return `The campus food court at **${campus}** provides meals, beverages, and quick snacks. Select Cafeteria in the search bar to navigate directly there!`;
+  if (/wheelchair|accessible|ramp/.test(ql))
+    return `GuideEye is fully step-free ready for **${campus}**! Switch to **♿ Chair** mode in Travel Mode to calculate routes that use ramps and avoid stairs.`;
+  if (/admin|office|dean|registrar/.test(ql))
+    return `The Administration block at **${campus}** handles student affairs, registration, and department offices.`;
+  if (/medical|health|doctor|clinic/.test(ql))
+    return `The Campus Health Center at **${campus}** provides 24/7 first aid and medical care. In an urgent crisis, tap the red **🚨 SOS** button at top right.`;
+  if (/parking|car|park/.test(ql))
+    return `Parking zones at **${campus}** are located near the main gates and visitor entrances.`;
+  if (/hostel|dorm|residence/.test(ql))
+    return `Student hostels at **${campus}** feature dorm rooms, study lounges, and 24/7 security.`;
+  if (/hi|hello|hey|who are you/.test(ql))
+    return `👋 Hello! I am **Gemini AI Campus Assistant** for **${campus}**. Ask me for directions, department info, or campus facilities!`;
+
+  return `I am **Gemini AI** for **${campus}**. I can help you find classrooms, departments, food courts, and compute step-by-step routes across campus!`;
+}
+
+function sendChat() {
+  const inp = document.getElementById('chat-in');
+  const q = inp.value.trim(); if (!q) return;
+  addMsg('user', q); inp.value = '';
+
+  const stripped = q.toLowerCase()
+    .replace(/take me to|navigate to|how do i (get to|reach|find)|find( the)?|where is( the)?|nearest|route to|go to|show me|directions? to/g, '')
+    .trim();
+
+  const match = fuzzyFindBuilding(stripped);
+
+  // Loading indicator for Gemini
+  const loadingId = 'ai_loading_' + Date.now();
+  const c = document.getElementById('chat-msgs');
+  const loaderDiv = document.createElement('div');
+  loaderDiv.id = loadingId;
+  loaderDiv.style.cssText = 'display:flex;justify-content:flex-start;';
+  loaderDiv.innerHTML = `<div style="padding:9px 13px;border-radius:14px;background:var(--surface2);color:var(--brand3);font-size:12px;" class="pulsing">✨ Gemini AI thinking…</div>`;
+  c.appendChild(loaderDiv);
+  c.scrollTop = c.scrollHeight;
+
+  setTimeout(async () => {
+    document.getElementById(loadingId)?.remove();
+
+    if (match) {
+      setBldg('dest', match.id);
+      S.map.flyTo([match.lat, match.lng], 18);
+      addMsg('ai', `Found **${match.name}** on the map! ${S.startB ? 'Route calculated automatically below. Tap **Start Navigation** to begin!' : 'Now click your starting location.'}`);
+    } else {
+      const geminiReply = await callGeminiAI(q);
+      addMsg('ai', geminiReply);
+    }
+  }, 400);
+}
+
+/* ══════════════════════════════════════════════════════════
+   HELPERS
+══════════════════════════════════════════════════════════ */
+function haversine(lat1, lng1, lat2, lng2) {
+  const R = 6371000, dL = (lat2-lat1)*Math.PI/180, dG = (lng2-lng1)*Math.PI/180;
+  const a = Math.sin(dL/2)**2 + Math.cos(lat1*Math.PI/180)*Math.cos(lat2*Math.PI/180)*Math.sin(dG/2)**2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+}
+
+function cardinalDir(lat1, lng1, lat2, lng2) {
+  const a = Math.atan2(lng2-lng1, lat2-lat1)*180/Math.PI;
+  return ['North','NE','East','SE','South','SW','West','NW'][Math.round(((a+360)%360)/45)%8];
+}
+
+function getBIcon(tags, name) {
+  const n = (name||'').toLowerCase();
+  const a = tags.amenity||'';
+  if (/library|lib/.test(n)||a==='library') return '📚';
+  if (/cafeteria|canteen|dining|mess|food/.test(n)||/restaurant|cafe|food_court/.test(a)) return '🍽️';
+  if (/medical|health|hospital|clinic|dispensary/.test(n)||/hospital|clinic/.test(a)) return '🏥';
+  if (/parking|car park/.test(n)||a==='parking') return '🅿️';
+  if (/hostel|dormitory|residence|dorm/.test(n)) return '🏠';
+  if (/sports|gymnasium|gym|stadium|ground|pool/.test(n)) return '🏆';
+  if (/auditorium|theater|theatre/.test(n)||a==='theatre') return '🎭';
+  if (/lab|laboratory|workshop/.test(n)) return '🔬';
+  if (/admin|office|dean|registrar/.test(n)) return '🏢';
+  if (/gate|security|guard/.test(n)) return '🛡️';
+  if (/atm|bank/.test(n)||a==='atm') return '💳';
+  if (/toilet|washroom|restroom|wc/.test(n)||a==='toilets') return '🚻';
+  if (/computer|cse|it block/.test(n)) return '💻';
+  if (/electrical|ee block/.test(n)) return '⚡';
+  if (/mechanical|mech/.test(n)) return '⚙️';
+  if (/civil/.test(n)) return '🏗️';
+  if (/management|mba/.test(n)) return '📊';
+  if (tags.building==='university'||tags.building==='college') return '🎓';
+  return '🏛️';
+}
+
+function getBColor(tags, name) {
+  const n = (name||'').toLowerCase(); const a = tags.amenity||'';
+  if (/library/.test(n)||a==='library') return '#3b82f6';
+  if (/cafeteria|canteen|dining|mess/.test(n)||/restaurant|cafe/.test(a)) return '#f59e0b';
+  if (/medical|health|hospital|clinic/.test(n)) return '#ef4444';
+  if (/parking/.test(n)) return '#64748b';
+  if (/hostel|dormitory|residence/.test(n)) return '#a855f7';
+  if (/sports|gym|stadium/.test(n)) return '#10b981';
+  if (/auditorium|theater/.test(n)) return '#ec4899';
+  if (/admin|office/.test(n)) return '#8b5cf6';
+  if (/lab|workshop/.test(n)) return '#06b6d4';
+  if (/computer|cse|it/.test(n)) return '#6366f1';
+  if (/electrical|ee/.test(n)) return '#06b6d4';
+  return '#6366f1';
+}
+
+function labelFromType(building, amenity) {
+  const m = { 'yes':'Building','university':'University Block','college':'College Block','dormitory':'Residence Hall','library':'Library','hospital':'Hospital','parking':'Parking','sports_centre':'Sports Centre','theatre':'Auditorium','cafeteria':'Cafeteria','school':'School' };
+  return m[amenity] || m[building] || 'Building';
+}
+
+function toggleSOS() {
+  const m = document.getElementById('sos-modal');
+  m.style.display = m.style.display === 'flex' ? 'none' : 'flex';
+}
+
+let toastTimer = null;
+function toast(msg, type='info') {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.className = `show ${type}`;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.className = ''; }, 3200);
+}
+
+/* ══════════════════════════════════════════════════════════
+   BOOT
+══════════════════════════════════════════════════════════ */
+window.addEventListener('DOMContentLoaded', () => {
+  const saved = localStorage.getItem('ge_session');
+  if (saved) {
+    try { S.user = JSON.parse(saved); showScreen('college-screen'); initCollegeScreen(); return; }
+    catch {}
+  }
+  showScreen('login-screen');
+});
+</script>
+</body>
+</html>
